@@ -8,11 +8,21 @@ fu! s:hi()
 endfu
 fu! fzyselect#applyfz(...) abort
 	let [b:ms,b:pos;_] = a:000
-	cal s:ed() | cal s:hi() | cal cursor(1,empty(b:pos)?1:byteidx(b:ms[0],b:pos[0][0])+1) | redr
+	cal s:ed() | cal s:hi() | cal cursor(1,empty(b:pos)?1:byteidx(b:ms[0],b:pos[0][0])+1) | cal s:redr()
+endfu
+" Neovim with 'cmdheight' 0: a :redraw on the command line leaves its cursor
+" where it was, and input() run by a command (a <Cmd> mapping) shows blank
+" lines above the prompt. Draw the line and its cursor again.
+fu! s:redr()
+	redr
+	if has('nvim') && getcmdtype() !=# ''
+		cal setcmdline(getcmdline(), getcmdpos()) | cal nvim__redraw(#{cursor: v:true, flush: v:true})
+	en
 endfu
 let s:fz = {i->empty(i)?fzyselect#applyfz(b:li,[]):get(g:,'fzyselect_match',{l,i->call('fzyselect#applyfz',matchfuzzypos(l,i))})(b:li,i)}
 fu! fzyselect#input() abort
-	aug fzy | au CmdlineChanged <buffer> cal s:fz(getcmdline()) | aug END
+	aug fzy | au CmdlineChanged <buffer> cal s:fz(getcmdline())
+	au CmdlineEnter <buffer> ++once cal s:redr() | aug END
 	let b:i = input(get(g:,'fzyselect_prompt','>> '), b:i) | au! fzy
 endfu
 fu! fzyselect#getitem(lnum='.') abort
