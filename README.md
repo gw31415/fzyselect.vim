@@ -100,10 +100,11 @@ To operate fuzzy selecting, you need to call functions below:
 
 ## Matcher
 Items are matched by `matchfuzzypos()`. Set the name of a function called in the same way,
-`F({list}, {str})` -> `[{matched}, {positions}, ...]`, to use it instead.
+`F({list}, {str})` -> `[{matched}, {positions}, ...]`, to use it instead. For example,
+[goda-kasane.vim](https://github.com/gw31415/goda-kasane.vim) finds Japanese by romaji:
 
 ```vim
-let g:fzyselect_match = 'MyMatchfuzzypos'
+let g:fzyselect_match = 'goda_kasane#matchfuzzypos'
 ```
 
 ## Configuration Example
