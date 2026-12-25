@@ -1,57 +1,45 @@
-fu! s:ed()
-	setl ma | exe '%d_ | res ' .. min([len(b:ms), get(g:,'fzyselect_maxheight',10)])
-	keepj cal setline(1, b:ms) | doau TextChanged | setl noma
-endfu
 fu! s:hi()
-	cal filter(b:hids,{_,v->matchdelete(v)*0}) | let hi = get(g:,'fzyselect_higroup','IncSearch')
-	let _=empty(b:pos)||id(map(range(line('w0'),line('w$')),{_,l->map(copy(b:pos[l-1]),{_,c->add(b:hids,matchaddpos(hi,[[l,byteidx(b:ms[l-1],c)+1]]))})}))
+	sil! cal matchdelete(b:hi)
+	let b:hi = matchaddpos(get(g:,'fzyselect_higroup','IncSearch'), [0]+flatten(map(range(line('w0'),line('w$')),{_,l->map(copy(get(b:pos,l-1,[])),{_,c->[l,byteidx(b:ms[l-1],c)+1]})}),1))
 endfu
 fu! fzyselect#applyfz(...) abort
 	let [b:ms,b:pos;_] = a:000
-	cal s:ed() | cal s:hi() | cal cursor(1,empty(b:pos)?1:byteidx(b:ms[0],b:pos[0][0])+1) | cal s:redr()
+	setl ma | exe '%d_ | res' min([len(b:ms), get(g:,'fzyselect_maxheight',10)])
+	cal setline(1, b:ms) | doau TextChanged | setl noma
+	cal s:hi() | cal setcursorcharpos(1,get(get(b:pos,0,[]),0)+1) | cal s:redr()
 endfu
-" Neovim with 'cmdheight' 0: a :redraw on the command line leaves its cursor
-" where it was, and input() run by a command (a <Cmd> mapping) shows blank
-" lines above the prompt. Draw the line and its cursor again.
+" Neovim with 'cmdheight' 0 leaves the old cursor and blank lines on the command
+" line after a :redraw there: draw the line and its cursor again.
 fu! s:redr()
 	redr
 	if has('nvim') && getcmdtype() !=# ''
 		cal setcmdline(getcmdline(), getcmdpos()) | cal nvim__redraw(#{cursor: v:true, flush: v:true})
 	en
 endfu
-let s:fz = {i->empty(i)?fzyselect#applyfz(b:li,[]):get(g:,'fzyselect_match',{l,i->call('fzyselect#applyfz',matchfuzzypos(l,i))})(b:li,i)}
+let s:fz = {i->call('fzyselect#applyfz',empty(i)?[b:li,[]]:call(get(g:,'fzyselect_match','matchfuzzypos'),[b:li,i]))}
 fu! fzyselect#input() abort
-	aug fzy | au CmdlineChanged <buffer> cal s:fz(getcmdline())
-	au CmdlineEnter <buffer> ++once cal s:redr() | aug END
-	let b:i = input(get(g:,'fzyselect_prompt','>> '), b:i) | au! fzy
+	au fzyselect CmdlineChanged <buffer> cal s:fz(getcmdline())
+	au fzyselect CmdlineEnter <buffer> ++once cal s:redr()
+	let b:i = input(get(g:,'fzyselect_prompt','>> '), b:i) | au! fzyselect CmdlineChanged <buffer>
 endfu
 fu! fzyselect#getitem(lnum='.') abort
-	retu {a->has_key(b:dict,a)?[b:dict[a],index(b:li,a)+1]:v:null}(getline(a:lnum))
+	let i = index(b:li, getline(a:lnum)) | retu i<0?v:null:[b:items[i],i+1]
 endfu
 fu! fzyselect#cr(lnum='.') abort
-	if empty(b:ms) | clo
-	el
-		let [a, wid, Cb] = [fzyselect#getitem(a:lnum), b:wid, b:cb]
-		au! fzyesc | clo | sil! cal win_gotoid(wid)
-		cal call(Cb, a)
-	en
+	let [a, wid, Cb] = [(empty(b:ms)?0:fzyselect#getitem(a:lnum))??[v:null,v:null], b:wid, b:cb]
+	au! fzyselect | clo | sil! cal win_gotoid(wid)
+	cal call(Cb, a)
 endfu
 fu! fzyselect#swap(items) abort
-	let [b:li, b:dict, b:pos, b:hids] = [[], {}, [], []]
-	for i in a:items
-		let l = get(b:opts, 'format_item', {j->type(j)==1? j :string(j)})(i)
-		cal add(b:li, l) | let b:dict[l] = i
-	endfo
-	let b:ms = b:li | cal s:ed() | sil! cal s:fz(b:i)
+	let b:items = copy(a:items)
+	let b:li = map(copy(a:items), {_,i->get(b:opts,'format_item',{j->type(j)==1?j:string(j)})(i)..''}) | cal s:fz(b:i)
 endfu
 fu! fzyselect#start(items, opts, cb) abort
-	if empty(a:items) | cal a:cb(v:null,v:null)
-	el
-		let wid = win_getid() | exe 'keepa '..get(g:,'fzyselect_opener','bo new')
-		exec 'setl bt=nofile bh=wipe noswf ft=fzyselect stl='..substitute(fnameescape(get(a:opts,'prompt','Select')),'\\%','%%','g')
-		let [b:opts, b:cb, b:i, b:wid] = [a:opts, a:cb, '', wid]
-		cal fzyselect#swap(a:items)
-		aug fzyesc | au WinClosed <buffer> cal b:cb(v:null,v:null) | sil! cal win_gotoid(b:wid) | aug END
-		au! WinScrolled <buffer> cal s:hi()
-	en
+	if empty(a:items) | cal a:cb(v:null,v:null) | retu | en
+	let wid = win_getid() | exe 'keepa' get(g:,'fzyselect_opener','bo new')
+	setl bt=nofile bh=wipe noswf ft=fzyselect
+	let [&l:stl,b:opts,b:cb,b:i,b:wid] = [substitute(get(a:opts,'prompt','Select'),'%','%%','g'),a:opts,a:cb,'',wid]
+	cal fzyselect#swap(a:items)
+	aug fzyselect | aug END | au fzyselect WinClosed <buffer> cal b:cb(v:null,v:null) | sil! cal win_gotoid(b:wid)
+	au fzyselect WinScrolled <buffer> cal s:hi()
 endfu

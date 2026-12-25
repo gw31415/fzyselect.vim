@@ -98,6 +98,14 @@ To operate fuzzy selecting, you need to call functions below:
 | `fzyselect#input()` | `fzyselect.input()` | Launch fuzzy search. |
 | `fzyselect#cr()`    | `fzyselect.cr()`    | Select the item.     |
 
+## Matcher
+Items are matched by `matchfuzzypos()`. Set the name of a function called in the same way,
+`F({list}, {str})` -> `[{matched}, {positions}, ...]`, to use it instead.
+
+```vim
+let g:fzyselect_match = 'MyMatchfuzzypos'
+```
+
 ## Configuration Example
 ### Lines
 Fuzzy search for lines of the current buffer.
